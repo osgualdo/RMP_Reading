@@ -11,6 +11,11 @@
 #include "steplog.h"
 #include "PRSB9.h"
 #include "pid.h"
+#include "pos.h"
+#include "PI_oswaldo.h"
+#include "PI_celeste.h"
+#include "PI_monse.h"
+#include "PD_oswaldo.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +38,19 @@ static void print_status(void)
   printf("RPM: %s  PWM: %s%%\r\n",
          cli_fmt1(rpm, sizeof rpm, encoder_get_rpm()),
          cli_fmt1(pwm, sizeof pwm, motor_get()));
+}
+
+/* Any closed-loop controller running. */
+static bool loop_active(void)
+{
+  return pid_active() || pos_active() || pi_oswaldo_active() || pi_celeste_active() ||
+         pi_monse_active() || pd_oswaldo_active();
+}
+
+/* Any test or controller using the motor. */
+static bool any_busy(void)
+{
+  return steplog_busy() || prbs9_busy() || loop_active();
 }
 
 /* ---- CLI commands ------------------------------------------------------- */
@@ -109,9 +127,9 @@ static void cmd_stream(int argc, char **argv)
 static void cmd_motor(int argc, char **argv)
 {
   long v;
-  if (steplog_busy() || prbs9_busy() || pid_active())
+  if (any_busy())
   {
-    printf("busy: step/prbs9/pid running (use 'stop' to abort)\r\n");
+    printf("busy: a test or controller is running (use 'stop' to abort)\r\n");
     return;
   }
   if (argc != 2 || !cli_parse_long(argv[1], &v) || v < -100 || v > 100)
@@ -132,6 +150,11 @@ static void cmd_stop(int argc, char **argv)
   (void)argv;
   steplog_abort();
   pid_stop();
+  pos_stop();
+  pi_oswaldo_stop();
+  pi_celeste_stop();
+  pi_monse_stop();
+  pd_oswaldo_stop();
   motor_stop();
   printf("ok\r\n");
 }
@@ -152,7 +175,7 @@ static void cmd_pid(int argc, char **argv)
     printf("usage: pid <0..%ld rpm>   ('stop' to end)\r\n", (long)PID_RPM_MAX);
     return;
   }
-  if (steplog_busy() || prbs9_busy())
+  if (steplog_busy() || prbs9_busy() || (loop_active() && !pid_active()))
   {
     printf("busy\r\n");
     return;
@@ -161,6 +184,145 @@ static void cmd_pid(int argc, char **argv)
   if (!pid_active())
     printf("PID started\r\n");
   pid_start((float)ref);
+}
+
+static void cmd_pos(int argc, char **argv)
+{
+  long ref;
+  if (argc == 1)
+  {
+    char r[16];
+    printf("pos %s: ref = %s deg, Ts = %u ms\r\n",
+           pos_active() ? "running" : "idle", cli_fmt1(r, sizeof r, pos_get_ref()),
+           (unsigned)POS_TS_MS);
+    return;
+  }
+  if (argc != 2 || !cli_parse_long(argv[1], &ref) ||
+      ref < -(long)POS_REF_MAX || ref > (long)POS_REF_MAX)
+  {
+    printf("usage: pos <-%ld..%ld deg>   (0 = angle at start, 'stop' to end)\r\n",
+           (long)POS_REF_MAX, (long)POS_REF_MAX);
+    return;
+  }
+  if (steplog_busy() || prbs9_busy() || (loop_active() && !pos_active()))
+  {
+    printf("busy\r\n");
+    return;
+  }
+  s_stream = false;   /* keep the CSV output clean */
+  if (!pos_active())
+    printf("POS started\r\n");
+  pos_start((float)ref);
+}
+
+static void cmd_pi_oswaldo(int argc, char **argv)
+{
+  long ref;
+  if (argc == 1)
+  {
+    char r[16];
+    printf("pi_oswaldo %s: ref = %s RPM, Ts = %u ms, u(k) = u(k-1) + 0.26 e(k) - 0.1837 e(k-1)\r\n",
+           pi_oswaldo_active() ? "running" : "idle",
+           cli_fmt1(r, sizeof r, pi_oswaldo_get_ref()), (unsigned)PIO_TS_MS);
+    return;
+  }
+  if (argc != 2 || !cli_parse_long(argv[1], &ref) || ref < 0 || ref > (long)PIO_RPM_MAX)
+  {
+    printf("usage: pi_oswaldo <0..%ld rpm>   ('stop' to end)\r\n", (long)PIO_RPM_MAX);
+    return;
+  }
+  if (steplog_busy() || prbs9_busy() || (loop_active() && !pi_oswaldo_active()))
+  {
+    printf("busy\r\n");
+    return;
+  }
+  s_stream = false;   /* keep the CSV output clean */
+  if (!pi_oswaldo_active())
+    printf("PI_oswaldo started\r\n");
+  pi_oswaldo_start((float)ref);
+}
+
+static void cmd_pi_celeste(int argc, char **argv)
+{
+  long ref;
+  if (argc == 1)
+  {
+    char r[16];
+    printf("pi_celeste %s: ref = %s RPM, Ts = %u ms, u(k) = u(k-1) + 0.18 e(k) - 0.11358 e(k-1)\r\n",
+           pi_celeste_active() ? "running" : "idle",
+           cli_fmt1(r, sizeof r, pi_celeste_get_ref()), (unsigned)PIC_TS_MS);
+    return;
+  }
+  if (argc != 2 || !cli_parse_long(argv[1], &ref) || ref < 0 || ref > (long)PIC_RPM_MAX)
+  {
+    printf("usage: pi_celeste <0..%ld rpm>   ('stop' to end)\r\n", (long)PIC_RPM_MAX);
+    return;
+  }
+  if (steplog_busy() || prbs9_busy() || (loop_active() && !pi_celeste_active()))
+  {
+    printf("busy\r\n");
+    return;
+  }
+  s_stream = false;   /* keep the CSV output clean */
+  if (!pi_celeste_active())
+    printf("PI_celeste started\r\n");
+  pi_celeste_start((float)ref);
+}
+
+static void cmd_pi_monse(int argc, char **argv)
+{
+  long ref;
+  if (argc == 1)
+  {
+    char r[16];
+    printf("pi_monse %s: ref = %s RPM, Ts = %u ms, u(k) = u(k-1) + 0.25 e(k) - 0.1705 e(k-1)\r\n",
+           pi_monse_active() ? "running" : "idle",
+           cli_fmt1(r, sizeof r, pi_monse_get_ref()), (unsigned)PIM_TS_MS);
+    return;
+  }
+  if (argc != 2 || !cli_parse_long(argv[1], &ref) || ref < 0 || ref > (long)PIM_RPM_MAX)
+  {
+    printf("usage: pi_monse <0..%ld rpm>   ('stop' to end)\r\n", (long)PIM_RPM_MAX);
+    return;
+  }
+  if (steplog_busy() || prbs9_busy() || (loop_active() && !pi_monse_active()))
+  {
+    printf("busy\r\n");
+    return;
+  }
+  s_stream = false;   /* keep the CSV output clean */
+  if (!pi_monse_active())
+    printf("PI_monse started\r\n");
+  pi_monse_start((float)ref);
+}
+
+static void cmd_pd_oswaldo(int argc, char **argv)
+{
+  long ref;
+  if (argc == 1)
+  {
+    char r[16];
+    printf("pd_oswaldo %s: ref = %s deg, Ts = %u ms, u(k) = 4.8 e(k) - 3.392 e(k-1)\r\n",
+           pd_oswaldo_active() ? "running" : "idle",
+           cli_fmt1(r, sizeof r, pd_oswaldo_get_ref()), (unsigned)PDO_TS_MS);
+    return;
+  }
+  if (argc != 2 || !cli_parse_long(argv[1], &ref) ||
+      ref < -(long)PDO_REF_MAX || ref > (long)PDO_REF_MAX)
+  {
+    printf("usage: pd_oswaldo <-%ld..%ld deg>   (0 = angle at start, 'stop' to end)\r\n",
+           (long)PDO_REF_MAX, (long)PDO_REF_MAX);
+    return;
+  }
+  if (steplog_busy() || prbs9_busy() || (loop_active() && !pd_oswaldo_active()))
+  {
+    printf("busy\r\n");
+    return;
+  }
+  s_stream = false;   /* keep the CSV output clean */
+  if (!pd_oswaldo_active())
+    printf("PD_oswaldo started\r\n");
+  pd_oswaldo_start((float)ref);
 }
 
 static void cmd_step(int argc, char **argv)
@@ -174,9 +336,9 @@ static void cmd_step(int argc, char **argv)
     printf("usage: step <pwm -100..100> [duration_ms=1000] [pre_ms=100]\r\n");
     return;
   }
-  if (pid_active() || prbs9_busy())
+  if (loop_active() || prbs9_busy())
   {
-    printf("busy: pid/prbs9 running (use 'stop' first)\r\n");
+    printf("busy: pid/pos/prbs9 running (use 'stop' first)\r\n");
     return;
   }
   if (!steplog_start((float)pwm, (uint32_t)dur, (uint32_t)pre))
@@ -200,7 +362,7 @@ static void cmd_prbs9(int argc, char **argv)
     printf("usage: prbs9 [low high]   (duty %%, -100..100)\r\n");
     return;
   }
-  if (prbs9_busy() || steplog_busy() || pid_active())
+  if (any_busy())
   {
     printf("busy\r\n");
     return;
@@ -221,6 +383,11 @@ static const cli_command_t s_commands[] = {
   { "step",   "step <pwm> [dur_ms] [pre_ms] capture",cmd_step   },
   { "prbs9",  "prbs9 [low high] PRBS9 test (duty %)",cmd_prbs9  },
   { "pid",    "pid <rpm> PI speed control (stop=end)",cmd_pid    },
+  { "pos",    "pos <deg> position control (stop=end)",cmd_pos    },
+  { "pi_oswaldo", "pi_oswaldo <rpm> PI (Oswaldo)",  cmd_pi_oswaldo },
+  { "pi_celeste", "pi_celeste <rpm> PI (Celeste)",  cmd_pi_celeste },
+  { "pi_monse",   "pi_monse <rpm> PI (Monse)",      cmd_pi_monse   },
+  { "pd_oswaldo", "pd_oswaldo <deg> PD pos (Oswaldo)", cmd_pd_oswaldo },
 };
 
 /* ---- entry points ------------------------------------------------------- */
@@ -244,8 +411,13 @@ void app_loop(void)
   steplog_poll();
   prbs9_poll();
   pid_poll();
+  pos_poll();
+  pi_oswaldo_poll();
+  pi_celeste_poll();
+  pi_monse_poll();
+  pd_oswaldo_poll();
 
-  if (s_stream && !steplog_busy() && !prbs9_busy() && !pid_active() &&
+  if (s_stream && !any_busy() &&
       (HAL_GetTick() - s_last_print) >= s_print_ms)
   {
     s_last_print = HAL_GetTick();

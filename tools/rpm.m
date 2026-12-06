@@ -13,8 +13,8 @@ cpr      = 680;      % cuentas por revolucion        (ENCODER_DEFAULT_CPR)
 tStart   = 1.0;      % inicio de la PRBS [s]         (T_START_MS)
 Tb       = 0.1;      % duracion de un bit [s]        (T_BIT_MS)
 nPer     = 3;        % periodos de PRBS              (PRBS_PERIODS)
-dutyLow  = 0;       % duty bajo de la PRBS [%]
-dutyHigh = 80;       % duty alto de la PRBS [%]
+dutyLow  = 35;       % duty bajo de la PRBS [%]
+dutyHigh = 95;       % duty alto de la PRBS [%]
 
 N    = round(511*Tb/Ts);       % muestras en un periodo de PRBS9
 tEnd = tStart + nPer*511*Tb;   % fin del experimento [s]

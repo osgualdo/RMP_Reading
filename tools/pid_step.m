@@ -5,7 +5,7 @@ clear; clc; close all;
 
 %% Parametros
 port = "COM3";
-ref  = 300;          % referencia [RPM] (0..350)
+ref  = 350;          % referencia [RPM] (0..350)
 tDur = 3;          % duracion de la prueba [s]
 
 % Modelo y controlador (deben coincidir con el diseno y con pid.h)

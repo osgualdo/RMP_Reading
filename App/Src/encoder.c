@@ -85,10 +85,10 @@ bool encoder_set_cpr(uint32_t cpr)
 
 uint32_t encoder_get_sample_ms(void)
 {
-  return ((s_smp->Instance->ARR + 1u) * 1000u) / s_tick_hz;
+  return ((s_smp->Instance->ARR + 1u) * 1000u) / s_tick_hz; // ticks a milisegundos
 }
 
-bool encoder_set_sample_ms(uint32_t ms)
+bool encoder_set_sample_ms(uint32_t ms) // milisegundos a ticks
 {
   uint32_t ticks = (ms * s_tick_hz) / 1000u;
   if (ms == 0u || ticks == 0u || ticks > 65536u)
